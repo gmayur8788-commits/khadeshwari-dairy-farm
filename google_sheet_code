@@ -1,0 +1,115 @@
+// Google sheet app script code
+// -------------------------------------->
+
+const ADMIN_EMAIL = 'gmayur2107@gmail.com';
+
+const HEAD = ['Sr No','Order ID','Date & Time','Name','Mobile','Alt Mobile','Address','Landmark','Pincode',
+              'Delivery Date','Slot','Items','Total','Advance Paid','Remaining','Payment Details','Status','Message','Reply'];
+
+function authorize() {
+  MailApp.getRemainingDailyQuota();
+  SpreadsheetApp.getActiveSpreadsheet().getName();
+}
+
+function resetSheet() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  sh.clear();
+  sh.clearConditionalFormatRules();
+  sh.getRange(1, 1, sh.getMaxRows(), sh.getMaxColumns()).clearDataValidations();
+  sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD])
+    .setFontWeight('bold').setBackground('#1e5b3f').setFontColor('#ffffff').setVerticalAlignment('middle');
+  sh.setFrozenRows(1);
+  [55,150,130,150,110,110,260,140,80,105,130,300,80,100,90,260,130,200,190]
+    .forEach((w, i) => sh.setColumnWidth(i + 1, w));
+  const body = sh.getRange(2, 1, 1000, HEAD.length);
+  body.setVerticalAlignment('top');
+  sh.getRange(2, 7, 1000, 1).setWrap(true);
+  sh.getRange(2, 12, 1000, 1).setWrap(true);
+  sh.getRange(2, 16, 1000, 1).setWrap(true);
+  sh.getRange(2, 3, 1000, 1).setNumberFormat('dd-MMM-yy hh:mm');
+  sh.getRange(2, 13, 1000, 3).setNumberFormat('"₹"#,##0');
+  sh.getRange(2, 17, 1000, 1).setDataValidation(SpreadsheetApp.newDataValidation()
+    .requireValueInList(['New','Confirmed','Payment received','Out for delivery','Delivered','Cancelled'], true).build());
+  const rule = (f, c) => SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(f).setBackground(c).setRanges([body]).build();
+  const due = SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied('=AND($O2<>"",$O2>0)')
+    .setFontColor('#b3261e').setBold(true).setRanges([sh.getRange(2, 15, 1000, 1)]).build();
+  sh.setConditionalFormatRules([rule('=$Q2="New"', '#fff4d6'), rule('=$Q2="Delivered"', '#dff3e6'), rule('=$Q2="Cancelled"', '#f8d7d4'), due]);
+}
+
+function colLetter(n) {
+  let s = '';
+  while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); }
+  return s;
+}
+
+// Status nusar WhatsApp message cha link. Pratyek row apli swatachi mahiti vaparte (ROW()).
+function replyFormula(r, idx) {
+  const get = n => 'INDEX($' + colLetter(idx(n)) + ':$' + colLetter(idx(n)) + ',ROW())';
+  const info = 'itm&CHAR(10)&"Total: Rs."&tot&", Paid: Rs."&adv&", Remaining: Rs."&rem&CHAR(10)&"Delivery: "&ddate&", "&slot';
+  const hello = '"Hello "&cust&", your order "&oid&" ';
+  const msg = 'IFS(' +
+    'stat="New",' + hello + 'from Khadeshwari Dairy Farm has been received. We will confirm it shortly."&CHAR(10)&' + info + ',' +
+    'OR(stat="Confirmed",stat="Payment received"),' + hello + 'is CONFIRMED."&CHAR(10)&' + info + '&CHAR(10)&"Thank you! - Khadeshwari Dairy Farm",' +
+    'stat="Out for delivery",' + hello + 'is out for delivery."&CHAR(10)&"Remaining to pay: Rs."&rem,' +
+    'stat="Delivered",' + hello + 'has been delivered. Thank you for choosing Khadeshwari Dairy Farm!",' +
+    'TRUE,"")';
+  const label = 'IFS(stat="New","Send: order received",OR(stat="Confirmed",stat="Payment received"),"Send: order confirmed",stat="Out for delivery","Send: out for delivery",stat="Delivered","Send: thank you",TRUE,"")';
+  return '=LET(cust,' + get('Name') + ',oid,' + get('Order ID') + ',stat,' + get('Status') + ',itm,' + get('Items') +
+    ',tot,' + get('Total') + ',adv,' + get('Advance Paid') + ',rem,' + get('Remaining') + ',ddate,' + get('Delivery Date') +
+    ',slot,' + get('Slot') + ',mob,' + get('Mobile') + ',msg,' + msg +
+    ',IF(msg="","",HYPERLINK("https://wa.me/91"&RIGHT(mob,10)&"?text="&ENCODEURL(msg),' + label + ')))';
+}
+
+function refreshReplies() {       // junya sagalya rows che Reply links navin karto
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h).trim());
+  const idx = n => head.indexOf(n) + 1;
+  for (let r = 2; r <= sh.getLastRow(); r++)
+    if (sh.getRange(r, idx('Order ID')).getValue() !== '')
+      sh.getRange(r, idx('Reply')).setFormula(replyFormula(r, idx));
+}
+
+function doPost(e) {
+  let d;
+  try { d = JSON.parse(e.postData.contents); } catch (err) { return ContentService.createTextOutput('bad'); }
+  const total = Number(d.total) || 0, paid = Number(d.paid) || 0;
+  try {
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+    const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(h => String(h).trim());
+    const idx = n => head.indexOf(n) + 1;
+    const vals = {
+      'Order ID': d.oid, 'Date & Time': new Date(), 'Name': d.name, 'Mobile': d.phone,
+      'Alt Mobile': d.alt, 'Address': d.addr, 'Landmark': d.land, 'Pincode': d.pin,
+      'Delivery Date': d.date, 'Slot': d.slot, 'Items': d.items, 'Total': total,
+      'Advance Paid': paid, 'Payment Details': d.pay, 'Status': 'New', 'Message': d.msg
+    };
+    const idCol = idx('Order ID') || 2;
+    const ids = sh.getRange(1, idCol, sh.getMaxRows(), 1).getValues();
+    let last = 1;
+    for (let i = 0; i < ids.length; i++) if (ids[i][0] !== '') last = i + 1;
+    const r = last + 1;
+    sh.getRange(r, 1, 1, head.length).setValues([head.map(h => vals.hasOwnProperty(h) ? vals[h] : '')]);
+    const c = n => colLetter(idx(n)) + r;
+    if (idx('Sr No')) sh.getRange(r, idx('Sr No')).setFormula('=ROW()-1');
+    if (idx('Remaining')) sh.getRange(r, idx('Remaining')).setFormula('=' + c('Total') + '-' + c('Advance Paid'));
+    if (idx('Reply')) sh.getRange(r, idx('Reply')).setFormula(replyFormula(r, idx));
+  } catch (err) { logErr('sheet', err); }
+  try {
+    MailApp.sendEmail(ADMIN_EMAIL, 'New order ' + d.oid,
+      d.items + '\nTotal: Rs.' + total + '\nAdvance: Rs.' + paid + '\nRemaining: Rs.' + (total - paid) +
+      '\n' + d.pay + '\n\n' + d.name + ' ' + d.phone + '\n' + d.addr + ' ' + d.pin + '\n' + d.date + ', ' + d.slot);
+  } catch (err) { logErr('mail', err); }
+  return ContentService.createTextOutput('ok');
+}
+
+function logErr(where, err) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const l = ss.getSheetByName('Errors') || ss.insertSheet('Errors');
+  l.appendRow([new Date(), where, String(err)]);
+}
+
+function doGet() { return ContentService.createTextOutput('Khadeshwari script v7 OK'); }
+
+function testPost() {
+  doPost({ postData: { contents: JSON.stringify({ oid:'TEST-1', name:'Test', phone:'9999999999', alt:'', addr:'Test address', land:'', pin:'411001', items:'Milk: 1 litre = Rs.80', total:80, pay:'COD', paid:0, date:'2026-12-09', slot:'Morning', msg:'' }) } });
+}
