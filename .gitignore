@@ -1,0 +1,52 @@
+# Khadeshwari Dairy Farm - static website
+
+# Secrets and private data (never commit these)
+.env
+.env.*
+*.key
+*.pem
+secrets.*
+credentials.*
+orders*.csv
+orders*.xlsx
+customers*.csv
+customers*.xlsx
+sheet-link.txt
+notes-private.*
+
+# Order receipts and test downloads
+receipt-*.png
+receipt-*.jpg
+test-*.html
+
+# Backups and drafts
+*.bak
+*.backup
+*.old
+*.tmp
+index (*.html
+index-old*.html
+*~
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# Editor and IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Node (only if you add a build tool later)
+node_modules/
+npm-debug.log*
+
+# Deployment folders and logs
+.wrangler/
+.netlify/
+.vercel/
+dist/
+*.log
